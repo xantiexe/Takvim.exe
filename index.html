@@ -59,6 +59,15 @@ label{display:flex;flex-direction:column;gap:6px;font-size:.9rem;color:var(--mut
 .grid .cell{position:relative;aspect-ratio:1;background:var(--surface);border:1px solid var(--line);border-radius:10px;font:inherit;color:var(--ink);cursor:pointer;padding:0}
 .cell.hol{color:var(--hol);font-weight:600}
 .cell.ev::after{content:"";position:absolute;bottom:7px;left:50%;transform:translateX(-50%);width:5px;height:5px;border-radius:50%;background:var(--accent)}
+.cell.milli{color:var(--hol);font-weight:700;background:color-mix(in srgb, var(--hol) 12%, var(--surface))}
+.mgrid .milli{font-weight:700;color:var(--hol)}
+.holiday.milli{font-weight:700}
+.mgrid .mood{background:var(--c);color:#1D2530;border-radius:4px}
+.cell.mood{background:var(--c);color:#1D2530;border-color:transparent}
+.mood-q{font-family:'Caveat',cursive;font-size:1.5rem;margin:0 0 6px;line-height:1.1}
+.moods{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}
+.mood-btn{border:1px solid var(--c);background:transparent;color:var(--ink);border-radius:999px;padding:6px 12px;font:inherit;font-size:.9rem;cursor:pointer}
+.mood-btn.on{background:var(--c);color:#1D2530}
 .cell.sel{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
 .cell.sel::after{background:var(--accent-ink)}
 .toolbar{display:flex;align-items:center;justify-content:space-between;gap:12px}
@@ -120,9 +129,17 @@ const HOLIDAYS = {
   '2027-04-23':'Ulusal Egemenlik ve Çocuk Bayramı',
   '2027-05-01':'Emek ve Dayanışma Günü',
   '2027-05-19':'Atatürk’ü Anma, Gençlik ve Spor Bayramı',
-  '2027-07-15':'Demokrasi ve Milli Birlik Günü',
+  '2027-07-15':'Demokrasi ve Milli Birlik Günü (15 Temmuz 2016 darbe girişiminin yıl dönümü)',
   '2027-08-30':'Zafer Bayramı',
-  '2027-10-29':'Cumhuriyet Bayramı'
+  '2027-10-29':'Cumhuriyet Bayramı',
+  '2027-03-08':'Ramazan Bayramı arifesi (yarım gün)',
+  '2027-03-09':'Ramazan Bayramı 1. gün',
+  '2027-03-10':'Ramazan Bayramı 2. gün',
+  '2027-03-11':'Ramazan Bayramı 3. gün',
+  '2027-05-15':'Kurban Bayramı arifesi (yarım gün)',
+  '2027-05-16':'Kurban Bayramı 1. gün',
+  '2027-05-17':'Kurban Bayramı 2. gün',
+  '2027-05-18':'Kurban Bayramı 3. gün'
 };
 
 /* ---------- yerel ayarlar ve eski veri ---------- */
@@ -133,9 +150,18 @@ const PALETTES = {
   okyanus: { name:'Okyanus', light:'#2B6CA3', dark:'#7DB6E6' },
   kahve:   { name:'Kahve',   light:'#7A5230', dark:'#D4A373' }
 };
+const MILLI = new Set(['2027-04-23','2027-05-19','2027-07-15','2027-08-30','2027-10-29']);
+const MOODS = [
+  { k:'pilav',    t:'Pilav gibi',                c:'#D9B25C' },
+  { k:'tatli',    t:'Hafif tatlı',               c:'#E08FA0' },
+  { k:'uyumadim', t:'Hiç uyumadım',              c:'#7A8BA6' },
+  { k:'kahve',    t:'Sadece kahveyle yaşıyorum', c:'#B8834F' },
+  { k:'bulut',    t:'Bulut gibi',                c:'#A9B6C4' },
+  { k:'limon',    t:'Limon gibi',                c:'#D4D65B' }
+];
 const DEFAULT_SETTINGS = { theme:'light', weekStart:1, holidays:true, color:'#2F6B5E', palette:'defter' };
 let legacyEvents = [];
-let state = { events: [], settings: { ...DEFAULT_SETTINGS } };
+let state = { events: [], moods: {}, settings: { ...DEFAULT_SETTINGS } };
 (function loadLocal(){
   try{
     const raw = JSON.parse(localStorage.getItem(KEY) || 'null');
@@ -151,6 +177,7 @@ function saveSettings(){
 
 let calId = localStorage.getItem(CAL_KEY) || '';
 let unsubscribe = null;
+let unsubMoods = null;
 const ui = { tab:'year', month:0, selected:'2027-01-01', notice:'', ready:false };
 
 /* ---------- yardımcılar ---------- */
@@ -168,12 +195,20 @@ const pad = n => String(n).padStart(2,'0');
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const eventsOn = date => state.events.filter(e => e.date === date);
 const holidayOn = date => state.settings.holidays ? HOLIDAYS[date] : undefined;
+const moodOf = date => MOODS.find(m => m.k === state.moods[date]);
+const moodStyle = date => { const m = moodOf(date); return m ? `style="--c:${m.c}"` : ''; };
 const calRef = () => db.collection('calendars').doc(calId);
 const eventsRef = () => calRef().collection('events');
 
 /* ---------- Firestore bağlantısı ---------- */
 function subscribe(){
   if(unsubscribe) unsubscribe();
+  if(unsubMoods) unsubMoods();
+  unsubMoods = calRef().collection('moods').onSnapshot(snap => {
+    state.moods = {};
+    snap.docs.forEach(d => { state.moods[d.id] = d.data().mood; });
+    render();
+  }, () => {});
   unsubscribe = eventsRef().onSnapshot(snap => {
     state.events = snap.docs.map(d => ({ id:d.id, ...d.data() })).filter(validEvent);
     ui.ready = true;
@@ -244,6 +279,12 @@ function deleteEvent(id){
     render();
   });
 }
+function setMood(date, key){
+  const ref = calRef().collection('moods').doc(date);
+  const op = state.moods[date] === key ? ref.delete() : ref.set({ mood: key });
+  op.catch(() => { ui.notice = 'Ruh hali kaydedilemedi.'; render(); });
+}
+
 async function clearAllEvents(){
   const batch = db.batch();
   state.events.forEach(ev => batch.delete(eventsRef().doc(ev.id)));
@@ -279,8 +320,9 @@ function headerDays(){
 }
 function cellClass(date, mini){
   const c = [];
-  if(holidayOn(date)) c.push('hol');
+  if(holidayOn(date)) c.push(MILLI.has(date) ? 'hol milli' : 'hol');
   if(eventsOn(date).length) c.push('ev');
+  if(moodOf(date)) c.push('mood');
   if(!mini && date === ui.selected) c.push('sel');
   return c.join(' ');
 }
@@ -296,7 +338,7 @@ function viewYear(){
     h += `<button class="mini" data-act="openMonth" data-m="${m}">
       <span class="mname">${MONTHS[m]}</span>
       <span class="mcount muted">${cnt ? cnt + ' etkinlik' : ''}</span>
-      <span class="mgrid">${monthCells(m).map(c => c ? `<span class="${cellClass(c.date,true)}">${c.d}</span>` : '<span></span>').join('')}</span>
+      <span class="mgrid">${monthCells(m).map(c => c ? `<span class="${cellClass(c.date,true)}" ${moodStyle(c.date)}>${c.d}</span>` : '<span></span>').join('')}</span>
     </button>`;
   }
   return h + '</div>';
@@ -310,7 +352,9 @@ function dayPanel(date){
   ).join('') || '<li class="muted">Bu gün için etkinlik yok.</li>';
   return `<section class="panel">
     <h2>${formatDay(date)}</h2>
-    ${hol ? `<p class="holiday">${esc(hol)}</p>` : ''}
+    ${hol ? `<p class="holiday${MILLI.has(date) ? ' milli' : ''}">${esc(hol)}</p>` : ''}
+    <p class="mood-q">Bugün nasılsın?</p>
+    <div class="moods">${MOODS.map(m => `<button class="mood-btn ${state.moods[date] === m.k ? 'on' : ''}" style="--c:${m.c}" data-act="mood" data-mood="${m.k}" data-date="${date}">${m.t}</button>`).join('')}</div>
     <ul class="list">${items}</ul>
     <form data-form="event" class="addform">
       <input name="title" maxlength="100" placeholder="Etkinlik adı" required aria-label="Etkinlik adı">
@@ -329,7 +373,7 @@ function viewMonth(){
     </div>
     <div class="grid-head">${headerDays()}</div>
     <div class="grid">${monthCells(m).map(c => c
-      ? `<button class="cell ${cellClass(c.date,false)}" data-act="day" data-date="${c.date}"><span>${c.d}</span></button>`
+      ? `<button class="cell ${cellClass(c.date,false)}" ${moodStyle(c.date)} data-act="day" data-date="${c.date}"><span>${c.d}</span></button>`
       : '<span></span>').join('')}</div>
     ${dayPanel(ui.selected)}`;
 }
@@ -428,6 +472,7 @@ main.addEventListener('click', e => {
     ui.selected = `2027-${pad(nm+1)}-01`;
   }
   else if(act === 'day'){ ui.selected = el.dataset.date; }
+  else if(act === 'mood'){ setMood(el.dataset.date, el.dataset.mood); return; }
   else if(act === 'del'){ deleteEvent(el.dataset.id); return; }
   render();
 });
