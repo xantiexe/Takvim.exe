@@ -71,7 +71,7 @@ label{display:flex;flex-direction:column;gap:6px;font-size:.9rem;color:var(--mut
 .cell.sel{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
 .cell.sel::after{background:var(--accent-ink)}
 .toolbar{display:flex;align-items:center;justify-content:space-between;gap:12px}
-.panel{margin-top:24px;background:var(--surface) repeating-linear-gradient(to bottom, transparent 0 35px, color-mix(in srgb, var(--line) 75%, transparent) 35px 36px);border:1px solid var(--line);border-left:4px solid var(--accent);border-radius:6px 16px 16px 6px;padding:22px 22px 14px}
+.panel{position:relative;transform:rotate(-.25deg);margin-top:24px;background:var(--surface) repeating-linear-gradient(to bottom, transparent 0 35px, color-mix(in srgb, var(--line) 75%, transparent) 35px 36px);border:1px solid var(--line);border-left:4px solid var(--accent);border-radius:6px 16px 16px 6px;padding:22px 22px 14px}
 .panel h2{font-family:'Caveat',cursive;font-size:2.2rem;font-weight:600;margin:0 0 8px;line-height:1}
 .holiday{color:var(--hol);margin:-4px 0 10px;font-size:.95rem}
 .list{list-style:none;padding:0;margin:12px 0 16px;display:flex;flex-direction:column;gap:8px}
@@ -81,6 +81,11 @@ label{display:flex;flex-direction:column;gap:6px;font-size:.9rem;color:var(--mut
 .addform{display:grid;grid-template-columns:1fr auto auto;gap:8px}
 .code{font-family:ui-monospace,Menlo,monospace;font-size:.9rem;word-break:break-all;margin:12px 0 8px;min-height:60px}
 .notice{padding:10px 14px;border-radius:10px;background:var(--tint);color:var(--accent)}
+.panel::before{content:"";position:absolute;top:-10px;left:50%;width:74px;height:20px;margin-left:-37px;background:color-mix(in srgb, var(--accent) 22%, transparent);transform:rotate(-3deg)}
+.mini:nth-child(odd){transform:rotate(-.4deg)}
+.mini:nth-child(even){transform:rotate(.35deg)}
+.mini:nth-child(3n){transform:rotate(-.15deg) translateY(2px)}
+.notice{transform:rotate(-.3deg)}
 @media (max-width:700px){
   .app{grid-template-columns:1fr}
   .side{position:fixed;left:0;right:0;bottom:0;flex-direction:row;justify-content:space-around;border-right:0;border-top:1px solid var(--line);background:var(--paper);padding:8px 8px calc(8px + env(safe-area-inset-bottom));z-index:5}
@@ -95,10 +100,10 @@ label{display:flex;flex-direction:column;gap:6px;font-size:.9rem;color:var(--mut
 <body>
 <div class="app">
   <nav class="side" id="nav" aria-label="Ana menü">
-    <div class="brand">Takvim 2027</div>
+    <div class="brand">2027 defteri</div>
     <button data-tab="year">Yıl</button>
     <button data-tab="month">Ay</button>
-    <button data-tab="invite">Davet</button>
+    <button data-tab="invite">Arkadaşı çağır</button>
     <button data-tab="settings">Ayarlar</button>
   </nav>
   <main id="main"></main>
@@ -375,16 +380,16 @@ function viewMonth(){
     <div class="grid">${monthCells(m).map(c => c
       ? `<button class="cell ${cellClass(c.date,false)}" ${moodStyle(c.date)} data-act="day" data-date="${c.date}"><span>${c.d}</span></button>`
       : '<span></span>').join('')}</div>
-    ${dayPanel(ui.selected)}`;
+    ${dayPanel(ui.selected)}${ui.notice ? `<p class="notice" role="status">${esc(ui.notice)}</p>` : ''}`;
 }
 
 function viewInvite(){
-  let h = `<h1>Arkadaşını davet et</h1>
-    <p class="muted">Bu kodu arkadaşına gönder. Arkadaşın kodu kendi takvimine girince aynı takvimi görür ve etkinlik ekleyip silebilir.</p>
+  let h = `<h1>Birini çağır</h1>
+    <p class="muted">Bu kodu arkadaşına at. O da kendi takvimine yapıştırınca aynı defteri birlikte doldurursunuz.</p>
     <textarea id="codeBox" class="code" readonly rows="2">${esc(calId)}</textarea>
     <button class="primary" data-act="copy">Kodu kopyala</button>
-    <h2>Davet kodu ile katıl</h2>
-    <p class="muted">Arkadaşından aldığın kodu yapıştır. Kodu bilen herkes takvimi görebilir ve değiştirebilir, bu yüzden kodu yalnızca güvendiğin kişilerle paylaş.</p>
+    <h2>Arkadaşından kod geldiyse</h2>
+    <p class="muted">Kodu buraya yapıştır. Kodu bilen herkes defteri görebilir ve değiştirebilir, o yüzden sadece güvendiğin birine at.</p>
     <form data-form="join" class="stack">
       <input name="code" placeholder="Davet kodu" required aria-label="Davet kodu">
       <button class="primary" type="submit">Takvime katıl</button>
