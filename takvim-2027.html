@@ -1,0 +1,424 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>2027 Takvimi</title>
+<meta name="claude:search" content="2027 yılı için kişisel bir takvim. Her güne not, her aya bir fotoğraf eklenir. Veriler yalnızca tarayıcıda saklanır. Sade, krem ve koyu yeşil renkli, mobil uyumlu bir sayfa.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Newsreader:opsz,wght@6..72,500;6..72,700&family=Figtree:wght@400;600&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #f3ede4;
+    --ink: #1f2a24;
+    --green: #3d6b57;
+    --soft: #e6ddd0;
+    --dot: #c0603a;
+    --muted: #6e7a72;
+    color-scheme: light;
+    padding-top: env(safe-area-inset-top, 0px);
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #161d19; --ink: #efe9df; --green: #9fd1b8;
+      --soft: #24302a; --dot: #f0a07a; --muted: #9aa89f; color-scheme: dark;
+    }
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; }
+  body {
+    background: var(--bg);
+    color: var(--ink);
+    font-family: "Figtree", system-ui, sans-serif;
+    font-size: 16px;
+    line-height: 1.5;
+    padding: 28px 16px 60px;
+  }
+  main { max-width: 560px; margin: 0 auto; }
+  header.top h1 {
+    font-family: "Newsreader", Georgia, serif;
+    font-weight: 700;
+    font-size: clamp(2.2rem, 8vw, 3rem);
+    margin: 0 0 4px;
+    line-height: 1.05;
+    color: var(--green);
+  }
+  header.top p { margin: 0 0 32px; color: var(--muted); }
+  .month { margin: 0 0 44px; }
+  .month h2 {
+    font-family: "Newsreader", Georgia, serif;
+    font-weight: 500;
+    font-size: 1.7rem;
+    margin: 0 0 12px;
+  }
+  .photo {
+    position: relative;
+    aspect-ratio: 16 / 10;
+    background: var(--soft);
+    border-radius: 14px;
+    overflow: hidden;
+    margin-bottom: 14px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .photo img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .photo .empty { color: var(--muted); font-size: 0.95rem; }
+  .photo-btn {
+    font: inherit;
+    font-size: 0.9rem;
+    color: var(--green);
+    background: none;
+    border: 1.5px solid var(--green);
+    border-radius: 999px;
+    padding: 6px 14px;
+    cursor: pointer;
+    margin-bottom: 14px;
+  }
+  .photo-btn:focus-visible, .day:focus-visible { outline: 2px solid var(--green); outline-offset: 2px; }
+  input[type="file"] { display: none; }
+  .notice { color: var(--dot); font-size: 0.9rem; min-height: 1.2em; margin: 0 0 6px; }
+  .weekdays, .grid {
+    display: grid;
+    grid-template-columns: repeat(7, 1fr);
+    gap: 4px;
+  }
+  .weekdays span {
+    text-align: center;
+    font-size: 0.75rem;
+    color: var(--muted);
+    padding-bottom: 4px;
+  }
+  .day {
+    font: inherit;
+    font-size: 0.95rem;
+    color: var(--ink);
+    background: none;
+    border: 1px solid transparent;
+    border-radius: 10px;
+    aspect-ratio: 1 / 1;
+    position: relative;
+    cursor: pointer;
+    padding: 0;
+  }
+  .day:hover { border-color: var(--soft); background: var(--soft); }
+  .day.has-note::after {
+    content: "";
+    position: absolute;
+    bottom: 5px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 5px;
+    height: 5px;
+    border-radius: 50%;
+    background: var(--dot);
+  }
+  .day.selected { background: var(--green); color: var(--bg); }
+  .day.selected::after { background: var(--bg); }
+  .blank { visibility: hidden; }
+  #panel {
+    position: sticky;
+    bottom: 12px;
+    background: var(--bg);
+    border: 1px solid var(--soft);
+    border-radius: 16px;
+    padding: 16px;
+    box-shadow: 0 6px 24px rgba(0, 0, 0, 0.08);
+    margin-top: 24px;
+  }
+  #panel.hidden { display: none; }
+  #panel h3 {
+    font-family: "Newsreader", Georgia, serif;
+    font-weight: 500;
+    font-size: 1.25rem;
+    margin: 0 0 8px;
+  }
+  #panel textarea {
+    width: 100%;
+    min-height: 110px;
+    font: inherit;
+    color: var(--ink);
+    background: var(--bg);
+    border: 1px solid var(--soft);
+    border-radius: 10px;
+    padding: 10px 12px;
+    resize: vertical;
+  }
+  #panel textarea:focus-visible { outline: 2px solid var(--green); outline-offset: 1px; }
+  #panel .hint { color: var(--muted); font-size: 0.85rem; margin: 6px 0 0; }
+  @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+</head>
+<body>
+<main>
+  <header class="top">
+    <h1>2027</h1>
+    <p>Her güne bir not, her aya bir fotoğraf.</p>
+  </header>
+
+  <div id="calendar"></div>
+
+  <section id="panel" class="hidden" aria-live="polite">
+    <h3 id="panelTitle"></h3>
+    <textarea id="noteBox" placeholder="Bu güne bir şey yaz..."></textarea>
+    <p class="hint">Yazdıkların otomatik kaydedilir.</p>
+  </section>
+  <section id="backup" style="margin-top: 40px; border-top: 1px solid var(--soft); padding-top: 18px;">
+    <h3 style="font-family: 'Newsreader', Georgia, serif; font-weight: 500; font-size: 1.2rem; margin: 0 0 6px;">Yedek</h3>
+    <p class="hint" style="color: var(--muted); font-size: 0.9rem; margin: 0 0 12px;">Notların ve fotoğrafların yeni bir telefona geçmesi için buradan yedek al ya da yedeği yükle.</p>
+    <button class="photo-btn" id="exportBtn" type="button">Yedek indir</button>
+    <button class="photo-btn" id="importBtn" type="button">Yedek yükle</button>
+    <input type="file" id="importFile" accept="application/json,.json">
+    <p class="notice" id="backupMsg" role="status"></p>
+  </section>
+</main>
+
+<script>
+  const MONTHS = ["Ocak","Şubat","Mart","Nisan","Mayıs","Haziran","Temmuz","Ağustos","Eylül","Ekim","Kasım","Aralık"];
+  const WEEKDAYS = ["Pzt","Sal","Çar","Per","Cum","Cmt","Paz"];
+  const YEAR = 2027;
+  const PREFIX = "takvim2027:";
+
+  // Her şey yalnızca bu tarayıcıda saklanır. Sunucuya gönderilmez.
+  function load(key) {
+    try { return JSON.parse(localStorage.getItem(PREFIX + key)); }
+    catch (e) { return null; }
+  }
+  function store(key, value) {
+    try { localStorage.setItem(PREFIX + key, JSON.stringify(value)); return true; }
+    catch (e) { return false; }
+  }
+  function remove(key) {
+    try { localStorage.removeItem(PREFIX + key); } catch (e) {}
+  }
+
+  let notes = load("notes") || {};
+  let selectedKey = null;
+
+  const pad = n => String(n).padStart(2, "0");
+  const keyFor = (m, d) => `${YEAR}-${pad(m + 1)}-${pad(d)}`;
+
+  function build() {
+    const root = document.getElementById("calendar");
+    root.innerHTML = "";
+    for (let m = 0; m < 12; m++) {
+      const sec = document.createElement("section");
+      sec.className = "month";
+
+      const h2 = document.createElement("h2");
+      h2.textContent = MONTHS[m];
+      sec.appendChild(h2);
+
+      const photoBox = document.createElement("div");
+      photoBox.className = "photo";
+      photoBox.id = "photo-" + m;
+      sec.appendChild(photoBox);
+
+      const btn = document.createElement("button");
+      btn.className = "photo-btn";
+      btn.type = "button";
+      btn.textContent = "Fotoğraf ekle / değiştir";
+      const input = document.createElement("input");
+      input.type = "file";
+      input.accept = "image/*";
+      btn.addEventListener("click", () => input.click());
+      input.addEventListener("change", () => handlePhoto(m, input.files[0], input));
+      sec.appendChild(btn);
+      sec.appendChild(input);
+
+      const notice = document.createElement("p");
+      notice.className = "notice";
+      notice.id = "notice-" + m;
+      sec.appendChild(notice);
+
+      const wd = document.createElement("div");
+      wd.className = "weekdays";
+      WEEKDAYS.forEach(w => { const s = document.createElement("span"); s.textContent = w; wd.appendChild(s); });
+      sec.appendChild(wd);
+
+      const grid = document.createElement("div");
+      grid.className = "grid";
+      const first = new Date(YEAR, m, 1);
+      const offset = (first.getDay() + 6) % 7;
+      const daysIn = new Date(YEAR, m + 1, 0).getDate();
+      for (let i = 0; i < offset; i++) {
+        const b = document.createElement("span");
+        b.className = "blank";
+        grid.appendChild(b);
+      }
+      for (let d = 1; d <= daysIn; d++) {
+        const key = keyFor(m, d);
+        const b = document.createElement("button");
+        b.type = "button";
+        b.className = "day" + (notes[key] ? " has-note" : "");
+        b.dataset.key = key;
+        b.textContent = d;
+        b.setAttribute("aria-label", `${d} ${MONTHS[m]}`);
+        b.addEventListener("click", () => openDay(key));
+        grid.appendChild(b);
+      }
+      sec.appendChild(grid);
+      root.appendChild(sec);
+
+      showPhoto(m);
+    }
+  }
+
+  function showPhoto(m) {
+    const box = document.getElementById("photo-" + m);
+    const url = load("photo:" + m);
+    box.innerHTML = "";
+    if (url) {
+      const img = document.createElement("img");
+      img.src = url;
+      img.alt = MONTHS[m] + " fotoğrafı";
+      box.appendChild(img);
+    } else {
+      const s = document.createElement("span");
+      s.className = "empty";
+      s.textContent = "Bu ay için bir fotoğraf yok";
+      box.appendChild(s);
+    }
+  }
+
+  function setNotice(m, text) {
+    document.getElementById("notice-" + m).textContent = text || "";
+  }
+
+  // Fotoğrafı tarayıcıda küçültüp sıkıştırır, böylece kayıt alanına sığar.
+  function handlePhoto(m, file, input) {
+    if (!file) return;
+    setNotice(m, "");
+    const reader = new FileReader();
+    reader.onerror = () => setNotice(m, "Fotoğraf okunamadı, başka bir dosya dene.");
+    reader.onload = () => {
+      const img = new Image();
+      img.onerror = () => setNotice(m, "Bu dosya bir fotoğraf değil gibi görünüyor.");
+      img.onload = () => {
+        const max = 900;
+        const scale = Math.min(1, max / Math.max(img.width, img.height));
+        const canvas = document.createElement("canvas");
+        canvas.width = Math.round(img.width * scale);
+        canvas.height = Math.round(img.height * scale);
+        canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
+        const data = canvas.toDataURL("image/jpeg", 0.75);
+        if (store("photo:" + m, data)) {
+          showPhoto(m);
+        } else {
+          setNotice(m, "Bu fotoğraf tarayıcıda yer kaplıyor. Daha küçük bir fotoğraf dene.");
+        }
+        input.value = "";
+      };
+      img.src = reader.result;
+    };
+    reader.readAsDataURL(file);
+  }
+
+  function openDay(key) {
+    if (selectedKey) {
+      const prev = document.querySelector(`.day[data-key="${selectedKey}"]`);
+      if (prev) prev.classList.remove("selected");
+    }
+    selectedKey = key;
+    const cell = document.querySelector(`.day[data-key="${key}"]`);
+    if (cell) cell.classList.add("selected");
+
+    const [y, mo, d] = key.split("-").map(Number);
+    document.getElementById("panelTitle").textContent = `${d} ${MONTHS[mo - 1]} ${y}`;
+    const box = document.getElementById("noteBox");
+    box.value = notes[key] || "";
+    document.getElementById("panel").classList.remove("hidden");
+    box.focus({ preventScroll: true });
+  }
+
+  document.getElementById("noteBox").addEventListener("input", e => {
+    if (!selectedKey) return;
+    const text = e.target.value;
+    if (text.trim()) notes[selectedKey] = text;
+    else delete notes[selectedKey];
+    if (!store("notes", notes)) {
+      document.getElementById("panel").querySelector(".hint").textContent =
+        "Not kaydedilemedi. Tarayıcında yer kalmamış olabilir.";
+      return;
+    }
+    const cell = document.querySelector(`.day[data-key="${selectedKey}"]`);
+    if (cell) cell.classList.toggle("has-note", !!text.trim());
+  });
+
+  // Yedek: notlar ve fotoğraflar tek bir JSON dosyasına alınır ya da o dosyadan geri yüklenir.
+  const backupMsg = document.getElementById("backupMsg");
+
+  function allStoredData() {
+    const data = {};
+    try {
+      for (let i = 0; i < localStorage.length; i++) {
+        const k = localStorage.key(i);
+        if (k && k.startsWith(PREFIX)) data[k.slice(PREFIX.length)] = localStorage.getItem(k);
+      }
+    } catch (e) {}
+    return data;
+  }
+
+  document.getElementById("exportBtn").addEventListener("click", () => {
+    try {
+      const payload = JSON.stringify({ app: "takvim", year: YEAR, data: allStoredData() });
+      const blob = new Blob([payload], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "takvim-yedek-" + YEAR + ".json";
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      backupMsg.textContent = "Yedek dosyası hazırlandı. Dosyayı kendine gönder ve güvenli bir yerde sakla.";
+    } catch (e) {
+      backupMsg.textContent = "Yedek alınamadı. Bu tarayıcı dosya indirmeyi desteklemiyor olabilir.";
+    }
+  });
+
+  document.getElementById("importBtn").addEventListener("click", () => {
+    document.getElementById("importFile").click();
+  });
+
+  document.getElementById("importFile").addEventListener("change", e => {
+    const file = e.target.files[0];
+    e.target.value = "";
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onerror = () => { backupMsg.textContent = "Dosya okunamadı."; };
+    reader.onload = () => {
+      let parsed;
+      try { parsed = JSON.parse(reader.result); }
+      catch (err) { backupMsg.textContent = "Bu dosya bir takvim yedeği değil."; return; }
+      if (!parsed || parsed.app !== "takvim" || !parsed.data || typeof parsed.data !== "object") {
+        backupMsg.textContent = "Bu dosya bir takvim yedeği değil.";
+        return;
+      }
+      if (!confirm("Bu telefondaki mevcut notlar ve fotoğraflar yedekteki verilerle değişecek. Devam edilsin mi?")) {
+        backupMsg.textContent = "Yükleme iptal edildi.";
+        return;
+      }
+      let count = 0;
+      let failed = false;
+      for (const [k, v] of Object.entries(parsed.data)) {
+        if (typeof v !== "string" || k.includes("/")) continue;
+        try { localStorage.setItem(PREFIX + k, v); count++; }
+        catch (err) { failed = true; }
+      }
+      notes = load("notes") || {};
+      selectedKey = null;
+      document.getElementById("panel").classList.add("hidden");
+      build();
+      backupMsg.textContent = failed
+        ? "Yedek kısmen yüklendi. Tarayıcıda yer kalmamış olabilir."
+        : "Yedek yüklendi. " + count + " kayıt geri geldi.";
+    };
+    reader.readAsText(file);
+  });
+
+  build();
+</script>
+</body>
+</html>
