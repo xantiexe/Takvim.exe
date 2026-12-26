@@ -1,0 +1,287 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Notlar</title>
+<style>
+:root{--bg:#F2F2F7;--surface:#FFFFFF;--ink:#000000;--muted:#8E8E93;--line:#D1D1D6;--accent:#007AFF;--tint:rgba(0,122,255,.12);--red:#FF3B30}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){--bg:#000000;--surface:#1C1C1E;--ink:#FFFFFF;--muted:#8E8E93;--line:#38383A;--accent:#0A84FF;--tint:rgba(10,132,255,.16);--red:#FF453A}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.4 -apple-system,BlinkMacSystemFont,"SF Pro Text",system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+.gate{min-height:100vh;display:flex;align-items:center;justify-content:center;padding:20px}
+.gate form{background:var(--surface);border-radius:20px;padding:28px;width:100%;max-width:360px;display:flex;flex-direction:column;gap:12px}
+.app{display:grid;grid-template-columns:240px 1fr;min-height:100vh}
+aside{background:var(--surface);border-right:.5px solid var(--line);padding:20px 12px;display:flex;flex-direction:column;gap:2px}
+.sec{font-size:13px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.04em;padding:14px 12px 6px}
+.item{background:none;border:0;text-align:left;font:inherit;color:var(--ink);padding:9px 12px;border-radius:10px;cursor:pointer;display:flex;justify-content:space-between;gap:8px;width:100%}
+.item.on{background:var(--tint);color:var(--accent);font-weight:600}
+.item .n{color:var(--muted);font-size:14px}
+.link{background:none;border:0;color:var(--accent);font:inherit;padding:9px 12px;text-align:left;cursor:pointer}
+main{padding:28px clamp(16px,4vw,44px);max-width:820px;width:100%}
+h1{font-size:34px;font-weight:700;letter-spacing:-.02em;margin:0 0 4px}
+.muted{color:var(--muted);font-size:15px;margin:0 0 18px}
+.err{color:var(--red);font-size:14px;margin:0;min-height:1em}
+.note{background:var(--surface);border-radius:14px;padding:14px 16px;margin-bottom:10px;display:flex;gap:12px;align-items:flex-start}
+.note p{flex:1;margin:0;white-space:pre-wrap;word-break:break-word}
+.note a{color:var(--accent)}
+.del{background:none;border:0;color:var(--red);font:inherit;font-size:14px;cursor:pointer;padding:0}
+.compose{position:sticky;bottom:12px;background:var(--surface);border-radius:16px;padding:10px;display:flex;gap:8px;align-items:flex-end;box-shadow:0 6px 24px rgba(0,0,0,.1);margin-top:20px}
+textarea,input{font:inherit;font-size:16px;color:var(--ink);background:var(--bg);border:0;border-radius:12px;padding:10px 12px;flex:1;resize:none;width:100%}
+.btn{background:var(--accent);color:#fff;border:0;border-radius:999px;padding:10px 18px;font:inherit;font-weight:600;cursor:pointer}
+.box{background:var(--surface);border-radius:14px;padding:16px;margin-top:12px;display:flex;flex-direction:column;gap:10px}
+.code{font-family:ui-monospace,Menlo,monospace;background:var(--bg);padding:10px;border-radius:10px;word-break:break-all}
+@media (max-width:700px){
+  .app{grid-template-columns:1fr}
+  aside{position:static;border-right:0;border-bottom:.5px solid var(--line);flex-direction:row;overflow-x:auto;padding:8px}
+  .item,.link{white-space:nowrap;width:auto}
+  .sec{display:none}
+}
+</style>
+</head>
+<body>
+<div class="gate" id="gate"></div>
+
+<div class="app" id="app" style="display:none">
+  <aside>
+    <div class="sec">Listelerim</div>
+    <div id="localList"></div>
+    <button class="link" data-act="newLocal">+ Yeni liste</button>
+    <div class="sec">Ortak</div>
+    <div id="sharedList"></div>
+    <button class="link" data-act="connect">+ Ortak liste ekle</button>
+  </aside>
+  <main id="main"></main>
+</div>
+
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<script>
+const firebaseConfig = {
+  apiKey: "AIzaSyDo6UCPbF-SpbzWPmPtF4G1ZhSeLzh53Z8",
+  authDomain: "takvim-2027-461ef.firebaseapp.com",
+  projectId: "takvim-2027-461ef",
+  storageBucket: "takvim-2027-461ef.firebasestorage.app",
+  messagingSenderId: "384780562710",
+  appId: "1:384780562710:web:3a43063bd89a9827f3a037"
+};
+firebase.initializeApp(firebaseConfig);
+const db = firebase.firestore();
+
+const LKEY = 'notlar-yerel';
+const SKEY = 'notlar-ortak';
+const PKEY = 'notlar-sifre';
+const gate = document.getElementById('gate');
+const appEl = document.getElementById('app');
+const main = document.getElementById('main');
+
+let lists = JSON.parse(localStorage.getItem(LKEY) || 'null') || [{ id: 'benim', name: 'Kendi listem', notes: [] }];
+let shared = JSON.parse(localStorage.getItem(SKEY) || '[]');
+let sharedNotes = [];
+let unsub = null;
+let view = { type: 'local', id: lists[0].id };
+
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const linkify = s => esc(s).replace(/(https?:\/\/[^\s<]+)/g, '<a href="$1" target="_blank" rel="noopener noreferrer">$1</a>');
+const newId = (len = 14) => {
+  const chars = 'abcdefghijklmnopqrstuvwxyz0123456789';
+  return Array.from(crypto.getRandomValues(new Uint8Array(len)), b => chars[b % chars.length]).join('');
+};
+const saveLocal = () => localStorage.setItem(LKEY, JSON.stringify(lists));
+const saveShared = () => localStorage.setItem(SKEY, JSON.stringify(shared));
+const curLocal = () => lists.find(l => l.id === view.id) || lists[0];
+const sharedRef = code => db.collection('notebooks').doc(code);
+
+async function sha(text){
+  const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
+  return Array.from(new Uint8Array(buf), b => b.toString(16).padStart(2, '0')).join('');
+}
+
+/* ---------- şifre kapısı ---------- */
+function showGate(){
+  const hasPass = !!localStorage.getItem(PKEY);
+  gate.innerHTML = hasPass
+    ? `<form data-form="login">
+         <h1>Notlar</h1>
+         <p class="muted">Devam etmek için şifreni gir.</p>
+         <input type="password" name="p" placeholder="Şifre" required autocomplete="current-password">
+         <p class="err" id="gerr"></p>
+         <button class="btn" type="submit">Aç</button>
+         <button class="link" type="button" data-act="reset">Şifremi unuttum, sıfırla</button>
+       </form>`
+    : `<form data-form="setup">
+         <h1>Notlar</h1>
+         <p class="muted">Bu cihazda notları açmak için bir şifre belirle.</p>
+         <input type="password" name="p" placeholder="Şifre (en az 4 karakter)" minlength="4" required autocomplete="new-password">
+         <input type="password" name="p2" placeholder="Şifreyi tekrar yaz" required autocomplete="new-password">
+         <p class="err" id="gerr"></p>
+         <button class="btn" type="submit">Kaydet ve aç</button>
+       </form>`;
+}
+
+function unlock(){
+  gate.style.display = 'none';
+  appEl.style.display = 'grid';
+  renderMain();
+}
+
+/* ---------- ortak liste ---------- */
+function subscribeShared(code){
+  if(unsub) unsub();
+  sharedNotes = [];
+  unsub = sharedRef(code).collection('notes').onSnapshot(snap => {
+    sharedNotes = snap.docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) => a.at - b.at);
+    if(view.type === 'shared' && view.code === code) renderMain();
+  }, () => {
+    if(view.type === 'shared' && view.code === code){
+      main.innerHTML = '<p class="muted">Bu listeye bağlanılamadı. İnternetini kontrol et.</p>';
+    }
+  });
+}
+
+function openShared(code){
+  view = { type: 'shared', code };
+  subscribeShared(code);
+  renderMain();
+}
+
+async function createShared(name){
+  const code = newId(12);
+  try{
+    await sharedRef(code).set({ name, createdAt: firebase.firestore.FieldValue.serverTimestamp() });
+  }catch(e){ alert('Ortak liste açılamadı.'); return; }
+  shared.push({ code, name });
+  saveShared();
+  openShared(code);
+}
+
+async function joinShared(raw){
+  const code = raw.trim().toLowerCase();
+  if(!/^[a-z0-9]{8,40}$/.test(code)){ alert('Kod geçersiz.'); return; }
+  let data;
+  try{
+    const snap = await sharedRef(code).get();
+    if(!snap.exists){ alert('Bu kodla bir liste bulunamadı.'); return; }
+    data = snap.data();
+  }catch(e){ alert('Kontrol edilemedi, internetini kontrol et.'); return; }
+  const name = (data && data.name) || 'Ortak liste';
+  if(!shared.some(x => x.code === code)){ shared.push({ code, name }); saveShared(); }
+  openShared(code);
+}
+
+/* ---------- çizim ---------- */
+function renderSidebar(){
+  document.getElementById('localList').innerHTML = lists.map(l =>
+    `<button class="item ${view.type === 'local' && view.id === l.id ? 'on' : ''}" data-local="${esc(l.id)}"><span>${esc(l.name)}</span><span class="n">${l.notes.length}</span></button>`
+  ).join('');
+  document.getElementById('sharedList').innerHTML = shared.length
+    ? shared.map(x =>
+        `<button class="item ${view.type === 'shared' && view.code === x.code ? 'on' : ''}" data-shared="${esc(x.code)}"><span>${esc(x.name)}</span></button>`
+      ).join('')
+    : '<p class="muted" style="padding:0 12px;font-size:14px">Henüz ortak liste yok.</p>';
+}
+
+function noteHTML(n){
+  return `<div class="note"><p>${linkify(n.text)}</p><button class="del" data-act="del" data-id="${esc(n.id)}">Sil</button></div>`;
+}
+
+function renderMain(){
+  renderSidebar();
+  if(view.type === 'connect'){
+    main.innerHTML = `<h1>Ortak liste</h1>
+      <p class="muted">Yeni bir ortak liste aç ya da arkadaşının kodunu gir.</p>
+      <div class="box"><button class="btn" data-act="create">Yeni ortak liste aç</button></div>
+      <form class="box" data-form="join">
+        <input name="code" placeholder="Arkadaşının kodu" required>
+        <div><button class="btn" type="submit">Bağlan</button></div>
+      </form>`;
+    return;
+  }
+  if(view.type === 'shared'){
+    const x = shared.find(s => s.code === view.code);
+    main.innerHTML = `<h1>${esc(x ? x.name : 'Ortak liste')}</h1>
+      <p class="muted">Kodu bilen herkes görebilir ve yazabilir.</p>
+      <div class="box"><p class="muted" style="margin:0">Ortak listelerde yazılan notlar, notu yazan kişinin sorumluluğundadır. Yasadışı, hakaret, tehdit ya da şiddet içeren notlar yazılamaz. Bu tür notlar fark edildiğinde kaldırılır.</p></div>
+      ${sharedNotes.length ? sharedNotes.map(noteHTML).join('') : '<p class="muted">Henüz not yok.</p>'}
+      <form class="compose" data-form="note">
+        <textarea name="text" rows="1" placeholder="Not yaz, link de atabilirsin" required></textarea>
+        <button class="btn" type="submit">Ekle</button>
+      </form>
+      <div class="box"><div class="muted">Arkadaşına ver:</div><div class="code">${esc(view.code)}</div></div>`;
+    return;
+  }
+  const l = curLocal();
+  main.innerHTML = `<h1>${esc(l.name)}</h1>
+    <p class="muted">Sadece sen görürsün, bu cihazda tutulur.</p>
+    ${l.notes.length ? l.notes.map(noteHTML).join('') : '<p class="muted">Henüz not yok.</p>'}
+    <form class="compose" data-form="note">
+      <textarea name="text" rows="1" placeholder="Not yaz, link de atabilirsin" required></textarea>
+      <button class="btn" type="submit">Ekle</button>
+    </form>`;
+}
+
+/* ---------- olaylar ---------- */
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-local],[data-shared],[data-act]');
+  if(!b) return;
+  if(b.dataset.local){ view = { type:'local', id: b.dataset.local }; renderMain(); return; }
+  if(b.dataset.shared){ openShared(b.dataset.shared); return; }
+  const act = b.dataset.act;
+  if(act === 'newLocal'){
+    const name = prompt('Liste adı?');
+    if(name && name.trim()){
+      const l = { id: newId(8), name: name.trim().slice(0,40), notes: [] };
+      lists.push(l); saveLocal(); view = { type:'local', id:l.id }; renderMain();
+    }
+  }
+  else if(act === 'connect'){ view = { type:'connect' }; renderMain(); }
+  else if(act === 'create'){
+    const name = prompt('Ortak liste adı?');
+    if(name && name.trim()) createShared(name.trim().slice(0,40));
+  }
+  else if(act === 'reset'){
+    if(confirm('Şifre sıfırlansın mı? Notların silinmez.')){ localStorage.removeItem(PKEY); showGate(); }
+  }
+  else if(act === 'del'){
+    const id = b.dataset.id;
+    if(view.type === 'shared'){
+      sharedRef(view.code).collection('notes').doc(id).delete().catch(() => alert('Silinemedi.'));
+    } else {
+      const l = curLocal(); l.notes = l.notes.filter(n => n.id !== id); saveLocal(); renderMain();
+    }
+  }
+});
+
+document.addEventListener('submit', async e => {
+  e.preventDefault();
+  const f = e.target;
+  const fd = new FormData(f);
+  if(f.dataset.form === 'setup'){
+    const p = String(fd.get('p')), p2 = String(fd.get('p2'));
+    const err = document.getElementById('gerr');
+    if(p.length < 4){ err.textContent = 'Şifre en az 4 karakter olmalı.'; return; }
+    if(p !== p2){ err.textContent = 'Şifreler aynı değil.'; return; }
+    localStorage.setItem(PKEY, await sha(p));
+    unlock(); return;
+  }
+  if(f.dataset.form === 'login'){
+    const ok = (await sha(String(fd.get('p')))) === localStorage.getItem(PKEY);
+    if(ok){ unlock(); }
+    else { document.getElementById('gerr').textContent = 'Şifre yanlış.'; }
+    return;
+  }
+  if(f.dataset.form === 'join'){ joinShared(String(fd.get('code') || '')); return; }
+  if(f.dataset.form === 'note'){
+    const text = String(fd.get('text') || '').trim().slice(0, 2000);
+    if(!text) return;
+    if(view.type === 'shared'){
+      sharedRef(view.code).collection('notes').doc(newId(16)).set({ text, at: Date.now() })
+        .catch(() => alert('Not eklenemedi.'));
+    } else {
+      const l = curLocal(); l.notes.push({ id: newId(12), text, at: Date.now() }); saveLocal(); renderMain();
+    }
+    f.reset();
+  }
+});
+
+showGate();
