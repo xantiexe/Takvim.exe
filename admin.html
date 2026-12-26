@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Admin</title>
+<style>
+:root{--bg:#F2F2F7;--surface:#FFFFFF;--ink:#000000;--muted:#8E8E93;--line:#D1D1D6;--accent:#007AFF;--red:#FF3B30}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){--bg:#000000;--surface:#1C1C1E;--ink:#FFFFFF;--muted:#8E8E93;--line:#38383A;--accent:#0A84FF;--red:#FF453A}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.4 -apple-system,BlinkMacSystemFont,"SF Pro Text",system-ui,sans-serif}
+main{max-width:720px;margin:0 auto;padding:28px 16px}
+h1{font-size:34px;font-weight:700;margin:0 0 6px}
+.muted{color:var(--muted);font-size:15px;margin:0 0 14px}
+.btn{background:var(--accent);color:#fff;border:0;border-radius:999px;padding:10px 18px;font:inherit;font-weight:600;cursor:pointer}
+.danger{background:none;border:0;color:var(--red);font:inherit;cursor:pointer;padding:6px 0}
+.danger.small{font-size:14px}
+.box{background:var(--surface);border-radius:14px;padding:14px 16px;margin-top:12px}
+summary{cursor:pointer;font-weight:600;word-break:break-all}
+.body{margin:12px 0}
+.note{display:flex;gap:12px;align-items:flex-start;justify-content:space-between;border-top:.5px solid var(--line);padding:10px 0}
+.note p{margin:0;white-space:pre-wrap;word-break:break-word}
+.note small{font-size:13px}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<main>
+  <h1>Admin</h1>
+  <p class="muted" id="status">Yükleniyor…</p>
+  <button class="btn" id="login" hidden>Google ile giriş yap</button>
+  <div id="lists"></div>
+</main>
+
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<script>
+const firebaseConfig = {
+  apiKey: "AIzaSyDo6UCPbF-SpbzWPmPtF4G1ZhSeLzh53Z8",
+  authDomain: "takvim-2027-461ef.firebaseapp.com",
+  projectId: "takvim-2027-461ef",
+  storageBucket: "takvim-2027-461ef.firebasestorage.app",
+  messagingSenderId: "384780562710",
+  appId: "1:384780562710:web:3a43063bd89a9827f3a037"
+};
+firebase.initializeApp(firebaseConfig);
+const auth = firebase.auth();
+const db = firebase.firestore();
+const ADMIN = 'orkunkingle123@gmail.com';
+
+const statusEl = document.getElementById('status');
+const loginBtn = document.getElementById('login');
+const listsEl = document.getElementById('lists');
+
+function el(tag, props = {}, children = []){
+  const n = document.createElement(tag);
+  Object.assign(n, props);
+  children.forEach(c => n.append(c));
+  return n;
+}
+
+loginBtn.addEventListener('click', () => {
+  auth.signInWithPopup(new firebase.auth.GoogleAuthProvider()).catch(e => {
+    statusEl.textContent = 'Giriş yapılamadı: ' + e.message;
+  });
+});
+
+auth.onAuthStateChanged(user => {
+  if(!user){
+    loginBtn.hidden = false;
+    statusEl.textContent = 'Devam etmek için giriş yap.';
+    listsEl.replaceChildren();
+    return;
+  }
+  loginBtn.hidden = true;
+  if(user.email !== ADMIN){
+    statusEl.textContent = 'Bu hesabın yetkisi yok. Farklı bir hesapla giriş yap.';
+    listsEl.replaceChildren();
+    return;
+  }
+  statusEl.textContent = 'Ortak listeler aşağıda.';
+  loadLists();
+});
+
+async function loadLists(){
+  listsEl.replaceChildren(el('p', { className: 'muted', textContent: 'Yükleniyor…' }));
+  try{
+    const snap = await db.collection('notebooks').get();
+    if(snap.empty){
+      listsEl.replaceChildren(el('p', { className: 'muted', textContent: 'Ortak liste yok.' }));
+      return;
+    }
+    const items = snap.docs.map(d => ({ code: d.id, name: d.data().name || '(adsız)' }));
+    listsEl.replaceChildren(...items.map(renderList));
+  }catch(e){
+    listsEl.replaceChildren(el('p', { className: 'muted', textContent: 'Listeler okunamadı: ' + e.message }));
+  }
+}
+
+function renderList(item){
+  const box = el('details', { className: 'box' });
+  const summary = el('summary', { textContent: item.name + '  ·  ' + item.code });
+  const body = el('div', { className: 'body' });
+  const delAll = el('button', { className: 'danger', textContent: 'Bu listeyi tamamen sil' });
+  box.append(summary, body, delAll);
+
+  let loaded = false;
+  box.addEventListener('toggle', () => {
+    if(!box.open || loaded) return;
+    loaded = true;
+    loadNotes(item.code, body);
+  });
+
+  delAll.addEventListener('click', async () => {
+    if(!confirm('"' + item.name + '" listesi ve tüm notları silinsin mi?')) return;
+    try{
+      await deleteAllNotes(item.code);
+      await db.collection('notebooks').doc(item.code).delete();
+      box.remove();
+    }catch(e){
+      alert('Silinemedi: ' + e.message);
+    }
+  });
+  return box;
+}
+
+async function loadNotes(code, body){
+  body.replaceChildren(el('p', { className: 'muted', textContent: 'Yükleniyor…' }));
+  try{
+    const snap = await db.collection('notebooks').doc(code).collection('notes').get();
+    if(snap.empty){
+      body.replaceChildren(el('p', { className: 'muted', textContent: 'Not yok.' }));
+      return;
+    }
+    const docs = snap.docs.slice().sort((a, b) => (a.data().at || 0) - (b.data().at || 0));
+    body.replaceChildren(...docs.map(d => {
+      const data = d.data();
+      const row = el('div', { className: 'note' });
+      const info = el('div', {}, [
+        el('p', { textContent: data.text || '' }),
+        el('small', { className: 'muted', textContent: new Date(data.at || 0).toLocaleString('tr-TR') })
+      ]);
+      const del = el('button', { className: 'danger small', textContent: 'Sil' });
+      del.addEventListener('click', async () => {
+        if(!confirm('Bu not silinsin mi?')) return;
+        try{
+          await db.collection('notebooks').doc(code).collection('notes').doc(d.id).delete();
+          row.remove();
+        }catch(e){
+          alert('Silinemedi: ' + e.message);
+        }
+      });
+      row.append(info, del);
+      return row;
+    }));
+  }catch(e){
+    body.replaceChildren(el('p', { className: 'muted', textContent: 'Notlar okunamadı: ' + e.message }));
+  }
+}
+
+async function deleteAllNotes(code){
+  const snap = await db.collection('notebooks').doc(code).collection('notes').get();
+  const docs = snap.docs;
+  for(let i = 0; i < docs.length; i += 400){
+    const batch = db.batch();
+    docs.slice(i, i + 400).forEach(d => batch.delete(d.ref));
+    await batch.commit();
+  }
+}
+</script>
+</body>
+</html>
